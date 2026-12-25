@@ -107,7 +107,7 @@ bb-signoff -f
 
 ### Require signoff to merge PRs
 
-Adds a Bitbucket branch restriction so PRs can't be merged without a green signoff status:
+Adds a `require_passing_builds_to_merge` branch restriction. Bitbucket will warn you on the merge dialog if the signoff check hasn't passed. On Free and Standard plans this is advisory — the merge button stays clickable. On Premium, you can additionally enable "Prevent a merge with unresolved merge checks" in your workspace settings to make it a hard block.
 
 ```bash
 bb-signoff install                   # Default branch
