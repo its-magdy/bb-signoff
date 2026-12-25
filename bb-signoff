@@ -117,6 +117,13 @@ bb_api_check() {
   fi
 }
 
+# Print the ids of restrictions of a given kind set on exactly this branch pattern
+restriction_ids() {
+  local restrictions="$1" branch="$2" kind="$3"
+  echo "$restrictions" | jq -r --arg pattern "$branch" --arg kind "$kind" \
+    '.values[]? | select(.pattern == $pattern and .kind == $kind) | .id'
+}
+
 # ─── Git Helpers ──────────────────────────────────────────────────────────────
 
 current_sha() {
@@ -146,6 +153,34 @@ is_clean() {
   fi
 
   return 0
+}
+
+# Block merging into a branch until all of its merge checks pass (Bitbucket Premium)
+enforce_merge_checks() {
+  local restrictions="$1" branch="$2"
+
+  if [[ -n "$(restriction_ids "$restrictions" "$branch" "enforce_merge_checks")" ]]; then
+    echo "${STATUS_PENDING} Merge checks are already enforced for '${branch}'"
+    return 0
+  fi
+
+  local payload
+  payload=$(jq -n --arg pattern "$branch" --arg kind "enforce_merge_checks" \
+    '{pattern: $pattern, kind: $kind}')
+
+  debug "enforcing merge checks on branch: ${branch}"
+
+  local hint="The signoff check is installed but not enforced. Enforcing merge checks requires Bitbucket Premium"
+  local response
+  response=$(bb_api POST "/branch-restrictions" -d "$payload") || fail "$hint"
+
+  if ! echo "$response" | jq -e '.id' >/dev/null 2>&1; then
+    local error
+    error=$(echo "$response" | jq -r '.error.message // .error // empty' 2>/dev/null) || error=""
+    fail "Could not enforce merge checks: ${error:-unexpected API response}. ${hint}"
+  fi
+
+  echo "${STATUS_SUCCESS} Merge checks are now enforced for '${branch}' (requires Bitbucket Premium)"
 }
 
 # ─── Commands ─────────────────────────────────────────────────────────────────
@@ -229,6 +264,7 @@ cmd_create() {
 cmd_install() {
   local branch=""
   local builds=1
+  local enforce=false
   local contexts=()
 
   while [[ $# -gt 0 ]]; do
@@ -243,6 +279,7 @@ cmd_install() {
           fail "option --builds requires an argument"
         fi
         builds="$2"; shift 2 ;;
+      --enforce) enforce=true; shift ;;
       -*) fail "unknown option: $1" ;;
       *)  contexts+=("$1"); shift ;;
     esac
@@ -264,10 +301,12 @@ cmd_install() {
     contexts=("")
   fi
 
+  local restrictions
+  restrictions=$(bb_api GET "/branch-restrictions")
+  bb_api_check "$restrictions"
+
   local existing
-  existing=$(bb_api GET "/branch-restrictions" | \
-    jq -r --arg pattern "$branch" --arg kind "require_passing_builds_to_merge" \
-    '.values[]? | select(.pattern == $pattern and .kind == $kind) | .id')
+  existing=$(restriction_ids "$restrictions" "$branch" "require_passing_builds_to_merge")
 
   if [[ -n "$existing" ]]; then
     echo "${STATUS_PENDING} Merge check already exists for '${branch}'"
@@ -292,10 +331,14 @@ cmd_install() {
     fi
   fi
 
+  if $enforce; then
+    enforce_merge_checks "$restrictions" "$branch"
+  fi
 }
 
 cmd_uninstall() {
   local branch=""
+  local enforce=false
   local contexts=()
 
   while [[ $# -gt 0 ]]; do
@@ -305,6 +348,7 @@ cmd_uninstall() {
           fail "option --branch requires an argument"
         fi
         branch="$2"; shift 2 ;;
+      --enforce) enforce=true; shift ;;
       -*) fail "unknown option: $1" ;;
       *)  contexts+=("$1"); shift ;;
     esac
@@ -325,6 +369,22 @@ cmd_uninstall() {
   local restrictions
   restrictions=$(bb_api GET "/branch-restrictions")
   bb_api_check "$restrictions"
+
+  # Enforcement covers every merge check on the branch, so only remove it when asked
+  local enforce_ids
+  enforce_ids=$(restriction_ids "$restrictions" "$branch" "enforce_merge_checks")
+  if [[ -n "$enforce_ids" ]]; then
+    if $enforce; then
+      while IFS= read -r id; do
+        bb_api DELETE "/branch-restrictions/${id}" > /dev/null
+      done <<< "$enforce_ids"
+      echo "${STATUS_SUCCESS} Merge checks are no longer enforced for '${branch}'"
+    else
+      echo "${STATUS_PENDING} Merge checks are still enforced for '${branch}'. Use --enforce to remove that too"
+    fi
+  elif $enforce; then
+    echo "${STATUS_FAILURE} Merge checks are not enforced for '${branch}'"
+  fi
 
   local ids
   ids=$(echo "$restrictions" | \
@@ -479,12 +539,16 @@ _bb_signoff() {
       COMPREPLY=( $(compgen -W "create install uninstall check status version -f --help" -- "$cur") )
       return 0
       ;;
-    create|uninstall|check)
+    create|check)
       COMPREPLY=( $(compgen -W "--branch" -- "$cur") )
       return 0
       ;;
+    uninstall)
+      COMPREPLY=( $(compgen -W "--branch --enforce" -- "$cur") )
+      return 0
+      ;;
     install)
-      COMPREPLY=( $(compgen -W "--branch --builds" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--branch --builds --enforce" -- "$cur") )
       return 0
       ;;
     status)
@@ -531,6 +595,7 @@ FLAGS
 OPTIONS
   --branch <branch>  Branch to operate on (for install, uninstall, check)
   --builds <n>       Number of successful builds required (default: 1; for install)
+  --enforce          Block merging until checks pass (Bitbucket Premium; for install, uninstall)
 
 EXAMPLES
   bb-signoff                         # Sign off on current commit
@@ -538,6 +603,7 @@ EXAMPLES
   bb-signoff install                 # Require signoff on default branch
   bb-signoff install --branch other  # Require signoff on a specific branch
   bb-signoff install --builds 2      # Require 2 successful builds before merge
+  bb-signoff install --enforce       # Block merging until signed off (Premium)
   bb-signoff check                   # Check if signoff is required
   bb-signoff check --branch other    # Check if signoff is required on branch
   bb-signoff status                  # Show completed/pending signoff status

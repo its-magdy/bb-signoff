@@ -21,6 +21,10 @@ set -euo pipefail
 : ${MOCK_POST_RESTRICTION_JSON:='{"id":1}'}
 : ${MOCK_POST_RESTRICTION_HTTP:=200}
 
+# Response for enforce_merge_checks; defaults to the general restriction response
+: ${MOCK_POST_ENFORCE_JSON:=$MOCK_POST_RESTRICTION_JSON}
+: ${MOCK_POST_ENFORCE_HTTP:=$MOCK_POST_RESTRICTION_HTTP}
+
 : ${MOCK_DELETE_RESTRICTION_HTTP:=200}
 
 # --- Debugging ---
@@ -49,6 +53,12 @@ while [[ $# -gt 0 ]]; do
     *) url="$1"; shift ;;
   esac
 done
+
+# Log write requests, one "METHOD path [kind]" per line
+if [[ -n "${MOCK_WRITE_LOG:-}" && "$method" != "GET" ]]; then
+  path="${url#*/repositories/*/*/}"
+  echo "$method ${path}${data:+ $(jq -r '.kind // empty' <<< "$data")}" >> "$MOCK_WRITE_LOG"
+fi
 
 # Helper: write body and http_code
 respond() {
@@ -92,7 +102,11 @@ elif [[ "$method" == "GET" && "$url" == *"/branch-restrictions"* ]]; then
 elif [[ "$method" == "POST" && "$url" == *"/branch-restrictions"* ]]; then
   [[ -n "${CURL_MOCK_DEBUG:-}" ]] && echo "Mock: POST branch restriction" >&2
   [[ -n "${MOCK_POST_RESTRICTION_DATA_FILE:-}" ]] && echo "$data" > "$MOCK_POST_RESTRICTION_DATA_FILE"
-  respond "$MOCK_POST_RESTRICTION_JSON" "$MOCK_POST_RESTRICTION_HTTP"
+  if [[ "$data" == *'"enforce_merge_checks"'* ]]; then
+    respond "$MOCK_POST_ENFORCE_JSON" "$MOCK_POST_ENFORCE_HTTP"
+  else
+    respond "$MOCK_POST_RESTRICTION_JSON" "$MOCK_POST_RESTRICTION_HTTP"
+  fi
 
 # DELETE branch restriction (uninstall)
 elif [[ "$method" == "DELETE" && "$url" == *"/branch-restrictions/"* ]]; then

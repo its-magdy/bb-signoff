@@ -167,6 +167,54 @@ teardown() {
   [[ "$output" == *"requires an argument"* ]]
 }
 
+@test "install does not enforce merge checks by default" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  run -0 bb-signoff install
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "POST branch-restrictions require_passing_builds_to_merge" ]]
+}
+
+@test "install --enforce adds both restrictions" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  run -0 bb-signoff install --enforce
+  [[ "$output" == *"now requires signoff"* ]]
+  [[ "$output" == *"now enforced"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "POST branch-restrictions require_passing_builds_to_merge
+POST branch-restrictions enforce_merge_checks" ]]
+}
+
+@test "install --enforce adds enforcement to an existing merge check" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"}]}'
+  run -0 bb-signoff install --enforce
+  [[ "$output" == *"already exists"* ]]
+  [[ "$output" == *"now enforced"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "POST branch-restrictions enforce_merge_checks" ]]
+}
+
+@test "install --enforce detects existing enforcement" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"},{"id":7,"pattern":"main","kind":"enforce_merge_checks"}]}'
+  run -0 bb-signoff install --enforce
+  [[ "$output" == *"already enforced"* ]]
+  [[ ! -e "$MOCK_WRITE_LOG" ]]
+}
+
+@test "install --enforce explains an API error" {
+  export MOCK_POST_ENFORCE_HTTP=400
+  export MOCK_POST_ENFORCE_JSON='{"error":{"message":"Upgrade your plan"}}'
+  run -1 bb-signoff install --enforce
+  [[ "$output" == *"now requires signoff"* ]]
+  [[ "$output" == *"Upgrade your plan"* ]]
+  [[ "$output" == *"requires Bitbucket Premium"* ]]
+}
+
+@test "install --enforce mentions Premium when forbidden" {
+  export MOCK_POST_ENFORCE_HTTP=403
+  run -1 bb-signoff install --enforce
+  [[ "$output" == *"installed but not enforced"* ]]
+  [[ "$output" == *"requires Bitbucket Premium"* ]]
+}
+
 # ─── Uninstall tests ─────────────────────────────────────────────────────────
 
 @test "uninstall removes merge check" {
@@ -179,6 +227,32 @@ teardown() {
   export MOCK_GET_RESTRICTIONS_JSON='{"values":[]}'
   run -0 bb-signoff uninstall
   [[ "$output" == *"No merge check found"* ]]
+}
+
+@test "uninstall keeps enforcement and says so" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"},{"id":7,"pattern":"main","kind":"enforce_merge_checks"}]}'
+  run -0 bb-signoff uninstall
+  [[ "$output" == *"still enforced"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "DELETE branch-restrictions/1" ]]
+}
+
+@test "uninstall --enforce removes both restrictions" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"},{"id":7,"pattern":"main","kind":"enforce_merge_checks"}]}'
+  run -0 bb-signoff uninstall --enforce
+  [[ "$output" == *"no longer enforced"* ]]
+  [[ "$output" == *"no longer requires signoff"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "DELETE branch-restrictions/7
+DELETE branch-restrictions/1" ]]
+}
+
+@test "uninstall --enforce leaves enforcement on other patterns alone" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"},{"id":7,"pattern":"*","kind":"enforce_merge_checks"}]}'
+  run -0 bb-signoff uninstall --enforce
+  [[ "$output" == *"not enforced"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "DELETE branch-restrictions/1" ]]
 }
 
 # ─── Check tests ──────────────────────────────────────────────────────────────

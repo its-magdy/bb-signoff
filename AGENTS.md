@@ -20,6 +20,7 @@ This is a Bash CLI tool that provides Bitbucket Cloud commit signoff functionali
 
 - **Commit statuses**: Build statuses posted to Bitbucket commits via `/commit/{sha}/statuses/build`
 - **Branch restrictions**: Merge checks enforced via `/branch-restrictions` with `kind=require_passing_builds_to_merge`
+- **Enforcement** (`--enforce`, Bitbucket Premium): `kind=enforce_merge_checks` on the same pattern; it covers all merge checks, so `uninstall` only removes it with `--enforce`
 - **Signoff keys**: `signoff` for default, `signoff-{context}` for partial signoffs
 
 ### Command routing

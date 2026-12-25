@@ -2,6 +2,8 @@
 
 ## Hard merge block for Premium workspaces (`--enforce`)
 
+**Status:** implemented as `bb-signoff install --enforce` and `bb-signoff uninstall --enforce`.
+
 Currently, `bb-signoff install` sets a `require_passing_builds_to_merge` branch restriction. On Free and Standard Bitbucket plans, this is advisory — Bitbucket warns before merging but the merge button stays clickable.
 
 Bitbucket Premium workspaces support an additional restriction kind: `enforce_merge_checks`, which fully blocks the merge button until all checks pass.
