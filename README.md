@@ -126,6 +126,8 @@ bb-signoff uninstall -b staging      # Short form
 bb-signoff uninstall --enforce       # Also stop enforcing merge checks
 ```
 
+`uninstall` only removes rules set on exactly that branch. To remove a wildcard rule, pass its pattern, e.g. `--branch '*'`.
+
 Without `--enforce`, `uninstall` leaves enforcement in place, since other merge checks on the branch may rely on it.
 
 ### Check if signoff is required
