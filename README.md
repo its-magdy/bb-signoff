@@ -107,13 +107,14 @@ bb-signoff -f
 
 ### Require signoff to merge PRs
 
-Adds a Bitbucket branch restriction so PRs can't be merged without a green signoff status:
+Adds a `require_passing_builds_to_merge` branch restriction. Bitbucket will warn you on the merge dialog if the signoff check hasn't passed. On Free and Standard plans this is advisory — the merge button stays clickable. On Premium, add `--enforce` (available from v1.1.0) to make it a hard block (this sets Bitbucket's "Prevent a merge with unresolved merge checks" restriction, which applies to every merge check on the branch).
 
 ```bash
 bb-signoff install                   # Default branch
 bb-signoff install --branch main     # Specific branch
 bb-signoff install -b staging        # Short form
 bb-signoff install --builds 2        # Require 2 successful builds
+bb-signoff install --enforce         # Block merging until checks pass (Premium)
 ```
 
 ### Remove signoff requirement
@@ -122,7 +123,10 @@ bb-signoff install --builds 2        # Require 2 successful builds
 bb-signoff uninstall                 # Default branch
 bb-signoff uninstall --branch main   # Specific branch
 bb-signoff uninstall -b staging      # Short form
+bb-signoff uninstall --enforce       # Also stop enforcing merge checks
 ```
+
+Without `--enforce`, `uninstall` leaves enforcement in place, since other merge checks on the branch may rely on it.
 
 ### Check if signoff is required
 
@@ -192,8 +196,8 @@ eval "$(bb-signoff completion)"
 | Command | Description |
 |---------|-------------|
 | `bb-signoff [create] [context...] [-f]` | Sign off on the current commit |
-| `bb-signoff install [--branch X] [--builds N] [context...]` | Add merge check requiring signoff |
-| `bb-signoff uninstall [--branch X]` | Remove merge check |
+| `bb-signoff install [--branch X] [--builds N] [--enforce] [context...]` | Add merge check requiring signoff |
+| `bb-signoff uninstall [--branch X] [--enforce]` | Remove merge check |
 | `bb-signoff check [--branch X] [context...]` | Check if signoff is required |
 | `bb-signoff status [--branch X]` | Show signoff statuses for the current commit |
 | `bb-signoff version` | Show version |
@@ -207,6 +211,7 @@ eval "$(bb-signoff completion)"
 | `-f` | `create` | Force sign off, ignoring uncommitted/unpushed changes |
 | `--branch X`, `-b X` | `install`, `uninstall`, `check`, `status` | Target a specific branch instead of the default |
 | `--builds N` | `install` | Number of successful builds required before merge (default: 1) |
+| `--enforce` | `install`, `uninstall` | Add or remove the hard merge block (Bitbucket Premium) |
 
 ---
 
