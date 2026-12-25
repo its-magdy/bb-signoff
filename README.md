@@ -44,7 +44,7 @@ Run your test suite. Sign off when it passes. You're the CI now. ✌️
 
 ```bash
 # Install (or upgrade) to /usr/local/bin
-curl -fsSL https://raw.githubusercontent.com/its-magdy/bb-signoff/v1.0.0/bb-signoff \
+curl -fsSL https://raw.githubusercontent.com/its-magdy/bb-signoff/v1.1.0/bb-signoff \
   -o /usr/local/bin/bb-signoff && chmod +x /usr/local/bin/bb-signoff
 ```
 
