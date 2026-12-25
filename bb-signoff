@@ -3,7 +3,7 @@ set -euo pipefail
 # set -x # Keep this commented out unless actively debugging
 
 DEBUG=${SIGNOFF_DEBUG:-}
-readonly VERSION="1.0.0"
+readonly VERSION="1.1.0"
 
 # Status symbols for consistent display - export them for both script and tests
 export STATUS_SUCCESS="✓"
@@ -413,11 +413,20 @@ cmd_uninstall() {
     echo "${STATUS_PENDING} A wildcard rule still enforces merge checks for '${branch}'"
   fi
 
-  local ids
-  ids=$(matching_restriction_ids "$restrictions" "$branch" "require_passing_builds_to_merge")
+  # A wildcard rule also covers other branches, so only remove rules set on exactly this one
+  local ids all_ids
+  ids=$(restriction_ids "$restrictions" "$branch" "require_passing_builds_to_merge")
+  all_ids=$(matching_restriction_ids "$restrictions" "$branch" "require_passing_builds_to_merge")
 
-  if [[ -z "$ids" ]]; then
+  if [[ -z "$all_ids" ]]; then
     echo "${STATUS_FAILURE} No merge check found for '${branch}'"
+    return 0
+  fi
+
+  local wildcard_note="${STATUS_PENDING} A wildcard rule still requires signoff for '${branch}'. To remove it, pass its exact pattern to --branch"
+  if [[ -z "$ids" ]]; then
+    echo "${STATUS_FAILURE} No merge check is set on exactly '${branch}'"
+    echo "$wildcard_note"
     return 0
   fi
 
@@ -426,6 +435,12 @@ cmd_uninstall() {
   while IFS= read -r id; do
     bb_api DELETE "/branch-restrictions/${id}" > /dev/null
   done <<< "$ids"
+
+  if [[ "$all_ids" != "$ids" ]]; then
+    echo "${STATUS_SUCCESS} Removed the merge check set on '${branch}'"
+    echo "$wildcard_note"
+    return 0
+  fi
 
   for ctx in "${contexts[@]}"; do
     if [[ -z "$ctx" ]]; then

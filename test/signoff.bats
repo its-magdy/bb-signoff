@@ -229,6 +229,34 @@ POST branch-restrictions enforce_merge_checks" ]]
   [[ "$output" == *"No merge check found"* ]]
 }
 
+@test "uninstall does not delete a wildcard merge check" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":5,"pattern":"*","kind":"require_passing_builds_to_merge"}]}'
+  run -0 bb-signoff uninstall
+  [[ "$output" == *"No merge check is set on exactly"* ]]
+  [[ "$output" == *"wildcard rule still requires signoff"* ]]
+  [[ "$output" != *"no longer requires"* ]]
+  [[ ! -e "$MOCK_WRITE_LOG" ]]
+}
+
+@test "uninstall removes only the exact rule when a wildcard also matches" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":5,"pattern":"*","kind":"require_passing_builds_to_merge"},{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"}]}'
+  run -0 bb-signoff uninstall
+  [[ "$output" == *"Removed the merge check"* ]]
+  [[ "$output" == *"wildcard rule still requires signoff"* ]]
+  [[ "$output" != *"no longer requires"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "DELETE branch-restrictions/1" ]]
+}
+
+@test "uninstall removes a wildcard rule given its exact pattern" {
+  export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
+  export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":5,"pattern":"*","kind":"require_passing_builds_to_merge"},{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"}]}'
+  run -0 bb-signoff uninstall --branch '*'
+  [[ "$output" == *"no longer requires signoff"* ]]
+  [[ "$(cat "$MOCK_WRITE_LOG")" == "DELETE branch-restrictions/5" ]]
+}
+
 @test "uninstall keeps enforcement and says so" {
   export MOCK_WRITE_LOG="${BATS_TEST_TMPDIR}/writes"
   export MOCK_GET_RESTRICTIONS_JSON='{"values":[{"id":1,"pattern":"main","kind":"require_passing_builds_to_merge"},{"id":7,"pattern":"main","kind":"enforce_merge_checks"}]}'
