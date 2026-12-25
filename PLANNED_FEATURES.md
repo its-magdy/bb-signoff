@@ -4,19 +4,19 @@
 
 **Status:** implemented as `bb-signoff install --enforce` and `bb-signoff uninstall --enforce`.
 
-Currently, `bb-signoff install` sets a `require_passing_builds_to_merge` branch restriction. On Free and Standard Bitbucket plans, this is advisory — Bitbucket warns before merging but the merge button stays clickable.
+Without `--enforce`, `bb-signoff install` sets a `require_passing_builds_to_merge` branch restriction. On Free and Standard Bitbucket plans, this is advisory — Bitbucket warns before merging but the merge button stays clickable.
 
 Bitbucket Premium workspaces support an additional restriction kind: `enforce_merge_checks`, which fully blocks the merge button until all checks pass.
 
-### Proposed change
+### Change
 
-Add an `--enforce` flag to `bb-signoff install` that sets both restrictions:
+The `--enforce` flag on `bb-signoff install` sets both restrictions:
 
 ```bash
 bb-signoff install --enforce
 ```
 
-This would:
+This will:
 1. Set `require_passing_builds_to_merge` (existing behavior)
 2. Also set `enforce_merge_checks` on the same branch pattern
 

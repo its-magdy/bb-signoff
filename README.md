@@ -107,7 +107,7 @@ bb-signoff -f
 
 ### Require signoff to merge PRs
 
-Adds a `require_passing_builds_to_merge` branch restriction. Bitbucket will warn you on the merge dialog if the signoff check hasn't passed. On Free and Standard plans this is advisory — the merge button stays clickable. On Premium, add `--enforce` to make it a hard block (this sets Bitbucket's "Prevent a merge with unresolved merge checks" restriction, which applies to every merge check on the branch).
+Adds a `require_passing_builds_to_merge` branch restriction. Bitbucket will warn you on the merge dialog if the signoff check hasn't passed. On Free and Standard plans this is advisory — the merge button stays clickable. On Premium, add `--enforce` (available from v1.1.0) to make it a hard block (this sets Bitbucket's "Prevent a merge with unresolved merge checks" restriction, which applies to every merge check on the branch).
 
 ```bash
 bb-signoff install                   # Default branch

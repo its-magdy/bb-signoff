@@ -54,6 +54,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Simulate a network failure
+if [[ -n "${MOCK_NETWORK_DOWN:-}" ]]; then
+  [[ -n "$write_format" ]] && echo "000"
+  exit 6
+fi
+
 # Log write requests, one "METHOD path [kind]" per line
 if [[ -n "${MOCK_WRITE_LOG:-}" && "$method" != "GET" ]]; then
   path="${url#*/repositories/*/*/}"
@@ -96,7 +102,11 @@ elif [[ "$method" == "POST" && "$url" == *"/commit/"*"/statuses/build"* ]]; then
 # GET branch restrictions
 elif [[ "$method" == "GET" && "$url" == *"/branch-restrictions"* ]]; then
   [[ -n "${CURL_MOCK_DEBUG:-}" ]] && echo "Mock: GET branch restrictions" >&2
-  respond "$MOCK_GET_RESTRICTIONS_JSON" "$MOCK_GET_RESTRICTIONS_HTTP"
+  if [[ "$url" == *"page=2"* ]]; then
+    respond "${MOCK_GET_RESTRICTIONS_PAGE2_JSON:-}" "$MOCK_GET_RESTRICTIONS_HTTP"
+  else
+    respond "$MOCK_GET_RESTRICTIONS_JSON" "$MOCK_GET_RESTRICTIONS_HTTP"
+  fi
 
 # POST branch restriction (install)
 elif [[ "$method" == "POST" && "$url" == *"/branch-restrictions"* ]]; then
